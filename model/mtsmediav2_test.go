@@ -131,6 +131,37 @@ func TestGetMtsMediaV2ByBroadcast(t *testing.T) {
 	}
 }
 
+func TestGetLatestMtsMediaV2ByBroadcast(t *testing.T) {
+	for _, kind := range storeKinds {
+		t.Run(kind, func(t *testing.T) {
+			ctx, store := setupStore(t, kind)
+
+			newMtsMediaV2(t, ctx, store, testBcv2BroadcastA, testBcv2MID, 1010, 400)
+			time.Sleep(time.Millisecond)
+			newMtsMediaV2(t, ctx, store, testBcv2BroadcastA, testBcv2MID, 1000, 300)
+			time.Sleep(time.Millisecond)
+			newMtsMediaV2(t, ctx, store, testBcv2BroadcastA, testBcv2MID, 1015, 200)
+			newMtsMediaV2(t, ctx, store, testBcv2BroadcastB, testBcv2MID, 2000, 10)
+
+			t.Run("ReturnsLatestByDate", func(t *testing.T) {
+				got, err := GetLatestMtsMediaV2ByBroadcast(ctx, store, testBcv2BroadcastA)
+				assert.NoError(t, err)
+				assert.Equal(t, int64(1015), got.Timestamp)
+			})
+
+			t.Run("NoResults", func(t *testing.T) {
+				_, err := GetLatestMtsMediaV2ByBroadcast(ctx, store, "no-such-broadcast")
+				assert.True(t, errors.Is(err, datastore.ErrNoSuchEntity), "expected ErrNoSuchEntity, got %v", err)
+			})
+
+			t.Run("EmptyBroadcastID", func(t *testing.T) {
+				_, err := GetLatestMtsMediaV2ByBroadcast(ctx, store, "")
+				assert.Error(t, err)
+			})
+		})
+	}
+}
+
 // TestCreateMtsMediaV2Idempotent checks that creating an MtsMediaV2 entity for
 // a clip that has already been stored (same MID and ClipID) returns the
 // existing entity rather than creating a duplicate.
