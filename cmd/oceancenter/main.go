@@ -52,7 +52,7 @@ import (
 // Project constants.
 const (
 	projectID = "oceancenter"
-	version   = "v0.3.0"
+	version   = "v0.4.0"
 )
 
 // Site/device defaults.
@@ -90,6 +90,7 @@ type service struct {
 	notifier      notify.Notifier
 	totpSecret    []byte
 	storePath     string
+	bucketURL     string
 }
 
 // app is an instance of our service.
@@ -130,6 +131,7 @@ func main() {
 	flag.StringVar(&host, "host", "localhost", "Host we run on in standalone mode")
 	flag.IntVar(&port, "port", defaultPort, "Port we listen on in standalone mode")
 	flag.StringVar(&app.storePath, "filestore", "store", "File store path")
+	flag.StringVar(&app.bucketURL, "bucket", os.Getenv("OCEANCENTER_BUCKET"), "GCS bucket URL")
 	flag.Parse()
 
 	// Perform one-time setup or bail.
@@ -138,7 +140,17 @@ func main() {
 
 	// Serve static files when running locally
 	http.Handle("/s/", http.StripPrefix("/s", http.FileServer(http.Dir("s"))))
-	http.Handle("/dl/", http.StripPrefix("/dl", http.FileServer(http.Dir("dl"))))
+	if app.bucketURL != "" {
+		dlStore, err := newGCSDLStore(ctx, app.bucketURL)
+		if err != nil {
+			log.Fatalf("could not set up /dl/ GCS store: %v", err)
+		}
+		http.Handle("/dl/", newDLHandler(dlStore))
+	} else if app.standalone {
+		http.Handle("/dl/", http.StripPrefix("/dl", http.FileServer(http.Dir("dl"))))
+	} else {
+		log.Fatalf("OCEANCENTER_BUCKET or -bucket must be set")
+	}
 
 	http.HandleFunc("/", app.indexHandler)
 	http.HandleFunc("/install", app.installHandler)
