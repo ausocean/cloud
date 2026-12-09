@@ -25,6 +25,7 @@ package broadcasthost
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -42,10 +43,12 @@ type OceanMedia struct {
 	store           datastore.Store
 	broadcastCfgID  string
 	storageProvider storage.Provider
+	now             func() time.Time // This as a field so that it can be mocked during tests.
 }
 
 const (
-	OceanMediaHostName = "oceanmedia"
+	OceanMediaHostName    = "oceanmedia"
+	healthNoDataThreshold = 30 * time.Second
 )
 
 func NewOceanMedia(
@@ -99,7 +102,7 @@ func (o *OceanMedia) CreateBroadcast(
 	if err != nil {
 		return nil, IDs{}, "", err
 	}
-	return nil, IDs{BID: bc.ID, SID: "", CID: ""}, authKey, nil
+	return nil, IDs{BID: bc.ID, SID: bc.ID, CID: ""}, authKey, nil
 }
 
 // StartBroadcast starts a broadcast with the given parameters.
@@ -147,9 +150,39 @@ func (o *OceanMedia) BroadcastScheduledStartTime(ctx context.Context, id string)
 	return b.ScheduledStartTime, nil
 }
 
-// BroadcastHealth gets the health of the broadcast with the given ID.
-// TODO: implement this.
+func (o *OceanMedia) currentTime() time.Time {
+	if o.now != nil {
+		return o.now()
+	}
+	return time.Now()
+}
+
+// BroadcastHealth gets the health of the broadcast with the given stream ID.
+// It checks the most recent MtsMediaV2 segment for the broadcast and returns
+// HealthNoData if no segment has been uploaded within healthNoDataThreshold.
 func (o *OceanMedia) BroadcastHealth(ctx context.Context, sid string) (string, error) {
+	if sid == "" {
+		return "", errors.New("empty stream ID")
+	}
+
+	latest, err := model.GetLatestMtsMediaV2ByBroadcast(ctx, o.store, sid)
+	if errors.Is(err, datastore.ErrNoSuchEntity) {
+		b, err := model.GetBroadcastEvent(ctx, o.store, sid)
+		if err != nil {
+			return "", fmt.Errorf("could not get broadcast event: %w", err)
+		}
+		if !b.StartTime.IsZero() && o.currentTime().Sub(b.StartTime) > healthNoDataThreshold {
+			return HealthNoData, nil
+		}
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("could not get latest segment: %w", err)
+	}
+
+	if o.currentTime().Sub(latest.Date) > healthNoDataThreshold {
+		return HealthNoData, nil
+	}
 	return "", nil
 }
 
