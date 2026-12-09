@@ -131,16 +131,55 @@ func GetMtsMediaV2ByBroadcast(ctx context.Context, store datastore.Store, broadc
 		return nil, fmt.Errorf("failed to get MtsMediaV2 for broadcast %s: %w", broadcastID, err)
 	}
 
-	// FileStore orders by key name, which is not guaranteed to match the
+	// FileStore orders by key name (see https://github.com/ausocean/cloud/issues/882), which is not guaranteed to match the
 	// Date, so sort explicitly. Timestamp and MID are used to break ties.
 	sort.Slice(media, func(i, j int) bool {
-		if !media[i].Date.Equal(media[j].Date) {
-			return media[i].Date.Before(media[j].Date)
-		}
-		if media[i].Timestamp != media[j].Timestamp {
-			return media[i].Timestamp < media[j].Timestamp
-		}
-		return media[i].MID < media[j].MID
+		return mtsMediaV2Before(media[i], media[j])
 	})
 	return media, nil
+}
+
+// GetLatestMtsMediaV2ByBroadcast retrieves the most recently created MtsMediaV2
+// entity for the given broadcast, or datastore.ErrNoSuchEntity if none exist.
+func GetLatestMtsMediaV2ByBroadcast(ctx context.Context, store datastore.Store, broadcastID string) (*MtsMediaV2, error) {
+	if broadcastID == "" {
+		return nil, errors.New("empty broadcast ID")
+	}
+
+	q := store.NewQuery(typeMtsMediaV2, false)
+	if err := q.FilterField("BroadcastID", "=", broadcastID); err != nil {
+		return nil, fmt.Errorf("failed to filter MtsMediaV2 by broadcast ID: %w", err)
+	}
+	q.Order("-Date")
+	// FileStore ignores field names in Order and applies Limit before model-layer
+	// sorting (see https://github.com/ausocean/cloud/issues/882), so only limit on stores that natively order by -Date.
+	if _, filestore := store.(*datastore.FileStore); !filestore {
+		q.Limit(1)
+	}
+
+	var media []MtsMediaV2
+	if _, err := store.GetAll(ctx, q, &media); err != nil {
+		return nil, fmt.Errorf("failed to get latest MtsMediaV2 for broadcast %s: %w", broadcastID, err)
+	}
+	if len(media) == 0 {
+		return nil, datastore.ErrNoSuchEntity
+	}
+
+	latest := media[0]
+	for _, m := range media[1:] {
+		if mtsMediaV2Before(latest, m) {
+			latest = m
+		}
+	}
+	return &latest, nil
+}
+
+func mtsMediaV2Before(a, b MtsMediaV2) bool {
+	if !a.Date.Equal(b.Date) {
+		return a.Date.Before(b.Date)
+	}
+	if a.Timestamp != b.Timestamp {
+		return a.Timestamp < b.Timestamp
+	}
+	return a.MID < b.MID
 }
