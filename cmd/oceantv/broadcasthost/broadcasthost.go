@@ -41,6 +41,7 @@ const (
 	StatusTesting  = "testing"
 	StatusLive     = "live"
 	StatusReady    = "ready"
+	HealthNoData   = "noData"
 )
 
 // ErrNoBroadcastItems is returned when a broadcast host has no broadcast
