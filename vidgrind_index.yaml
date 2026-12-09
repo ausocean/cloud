@@ -10,6 +10,12 @@ indexes:
   - name: BroadcastID
   - name: Date
 
+- kind: MtsMediaV2
+  properties:
+  - name: BroadcastID
+  - name: Date
+    direction: desc
+
 - kind: Text
   properties:
   - name: MID
