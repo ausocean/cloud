@@ -93,6 +93,16 @@ export default withMermaid({
                 text: "Response Codes",
                 link: "netsender/response-codes",
               },
+              {
+                text: "Extensions",
+                link: "netsender/extensions/introduction",
+                items: [
+                  {
+                    text: "Alarm",
+                    link: "netsender/extensions/alarm",
+                  },
+                ],
+              },
             ],
           },
           {
