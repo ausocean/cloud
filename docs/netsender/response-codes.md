@@ -11,7 +11,7 @@ NetReceiver endpoints can return a response code in order to trigger the NetSend
 | 2    | Reboot   | Triggers device to restart          |
 | 3    | Debug    | Triggers device to debug            |
 | 4    | Upgrade  | Triggers device to self-upgrade     |
-| 5    | Alarm    | Triggers device to alarm            |
+| 5    | [Alarm](extensions/alarm)    | Triggers device to alarm            |
 | 6    | Test     | Triggers device to do test function |
 | 7    | Shutdown | Triggers device to shutdown         |
 
